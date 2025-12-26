@@ -1,0 +1,409 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>EU Sports Retailer 2026 Country Risk (Interactive)</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <link rel="stylesheet" href="leaflet.css" />
+  <style>
+    html, body { margin: 0; padding: 0; height: 100%; background: #f8f7f3; font-family: Arial, sans-serif; }
+    #map { width: 100%; height: calc(100% - 200px); }
+    #legend { height: 200px; background: rgba(248,247,243,0.95); border-top: 1px solid #d0d0d0; padding: 12px 16px; box-sizing: border-box; overflow-y: auto; }
+    .legend-row { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-bottom: 8px; }
+    .legend-swatch { width: 22px; height: 14px; border-radius: 2px; }
+    .notes { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 8px 16px; font-size: 13px; }
+    .note-item { display: flex; align-items: flex-start; gap: 8px; }
+    .note-dot { width: 10px; height: 10px; border-radius: 50%; margin-top: 4px; flex-shrink: 0; }
+    h1 { font-size: 18px; margin: 4px 0 8px 0; color: #1b1b1b; }
+    .subtle { color: #444; font-size: 12px; }
+    .filter-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 6px 0 10px 0; }
+    .filter-row select, .filter-row input { padding: 6px 8px; font-size: 13px; }
+    .visit-counter { font-size: 12px; color: #444; margin-top: 4px; }
+  </style>
+</head>
+<body>
+  <div id="map"></div>
+  <div id="legend">
+    <h1>EU sports retailer: 2026 country risk focus</h1>
+    <div class="subtle">Disclaimer: AI-generated illustrative view for testing; not validated or suitable for decisions. Questions: blvovi33@gmail.com.</div>
+    <div class="visit-counter" id="visit-counter"></div>
+    <div class="legend-row" id="legend-scale"></div>
+    <div class="filter-row">
+      <label for="country-select" class="subtle" style="font-size:13px;">Filter/zoom to country:</label>
+      <input id="country-filter" type="text" placeholder="Type to filter (e.g., France)" />
+      <select id="country-select">
+        <option value="">-- All countries --</option>
+      </select>
+    </div>
+    <div class="subtle">Click a country for its note. Dots on map are your custom points.</div>
+    <div class="notes" id="notes"></div>
+  </div>
+  <script src="leaflet.js"></script>
+  <script>
+    const severityColors = {
+      'High': '#d33f49',
+      'Medium-High': '#ee964b',
+      'Medium': '#f4d35e',
+      'Not flagged': '#e0e0e0'
+    };
+
+    const riskOrder = ['High','Medium-High','Medium','Not flagged'];
+
+    const riskMap = {
+      // Europe/Asia/Americas focus
+      'FRA': ['Medium', 'Regulation/consumer'],
+      'ESP': ['Medium', 'Demand/energy'],
+      'ITA': ['Medium', 'Debt/policy shifts'],
+      'DEU': ['Medium', 'Energy/industry costs'],
+      'GBR': ['Medium-High', 'Demand/trade'],
+      'POL': ['Medium-High', 'Geopolitical/defense'],
+      'BEL': ['Medium', 'EU regulation'],
+      'CHN': ['Medium-High', 'Tariffs/geopolitics'],
+      'IND': ['Medium-High', 'Infrastructure/policy'],
+      'BRA': ['Medium-High', 'FX/tax complexity'],
+      'MEX': ['Medium-High', 'Security/US trade'],
+      'TUR': ['High', 'FX/inflation'],
+      'VNM': ['Medium-High', 'Export/port capacity'],
+      'BGD': ['High', 'Labor/compliance'],
+      'PAK': ['High', 'Political/FX'],
+      'IDN': ['Medium-High', 'Climate/logistics'],
+      'KHM': ['High', 'Labor/compliance'],
+      // Africa coverage
+      'AGO': ['Medium-High', 'Oil/FX regulation'],
+      'BDI': ['High', 'Political stability'],
+      'BEN': ['Medium', 'Governance/regulation'],
+      'BFA': ['High', 'Security/Sahel'],
+      'BWA': ['Medium', 'Stable/FX exposure'],
+      'CAF': ['High', 'Conflict/instability'],
+      'CIV': ['Medium', 'Political/cocoa risk'],
+      'CMR': ['Medium-High', 'Security NW/logistics'],
+      'COD': ['High', 'Conflict/logistics'],
+      'COG': ['Medium-High', 'Oil governance'],
+      'COM': ['Medium', 'Logistics/imports'],
+      'CPV': ['Medium', 'Supply chain/island'],
+      'DJI': ['Medium', 'Geopolitical/port'],
+      'DZA': ['Medium-High', 'FX/policy shifts'],
+      'EGY': ['Medium-High', 'FX/inflation'],
+      'ERI': ['High', 'Sanctions/governance'],
+      'ETH': ['Medium-High', 'Political/conflict'],
+      'GAB': ['Medium', 'Oil governance'],
+      'GHA': ['Medium', 'FX/debt'],
+      'GIN': ['Medium-High', 'Political/mining'],
+      'GMB': ['Medium', 'Logistics/FX'],
+      'GNB': ['Medium-High', 'Political stability'],
+      'GNQ': ['Medium-High', 'Oil governance'],
+      'KEN': ['Medium', 'Policy/FX'],
+      'LBR': ['Medium-High', 'Infrastructure/logistics'],
+      'LBY': ['High', 'Conflict/governance'],
+      'LSO': ['Medium', 'Logistics/dependence'],
+      'MAR': ['Medium', 'Policy/FX'],
+      'MDG': ['Medium', 'Cyclones/logistics'],
+      'MLI': ['High', 'Security/coup'],
+      'MOZ': ['Medium-High', 'Security/disasters'],
+      'MRT': ['Medium-High', 'Sahel security'],
+      'MWI': ['Medium', 'Inflation/logistics'],
+      'NAM': ['Medium', 'FX/commodities'],
+      'NER': ['High', 'Coup/security'],
+      'NGA': ['High', 'Security/FX'],
+      'RWA': ['Medium', 'Policy/FX'],
+      'SAH': ['High', 'Territorial dispute'],
+      'SDN': ['High', 'Conflict/instability'],
+      'SDS': ['High', 'Conflict/instability'],
+      'SEN': ['Medium', 'Political/regulation'],
+      'SLE': ['Medium', 'FX/logistics'],
+      'SOL': ['High', 'Non-recognized/instability'],
+      'SOM': ['High', 'Conflict/security'],
+      'STP': ['Medium', 'Logistics/island'],
+      'SWZ': ['Medium', 'Political/regulation'],
+      'TCD': ['High', 'Security/instability'],
+      'TGO': ['Medium', 'Political/logistics'],
+      'TUN': ['Medium-High', 'Debt/policy'],
+      'TZA': ['Medium', 'Policy/logistics'],
+      'UGA': ['Medium-High', 'Political/compliance'],
+      'ZAF': ['Medium', 'Power/logistics'],
+      'ZMB': ['Medium', 'Debt/FX'],
+      'ZWE': ['High', 'Inflation/FX'],
+      // Americas coverage
+      'USA': ['Medium', 'Demand/regulation'],
+      'CAN': ['Medium', 'Demand/regulation'],
+      'MEX': ['Medium-High', 'Security/US trade'],
+      'GTM': ['Medium-High', 'Governance/security'],
+      'BLZ': ['Medium', 'Logistics/FX'],
+      'HND': ['Medium-High', 'Security/governance'],
+      'SLV': ['Medium-High', 'Security/policy'],
+      'NIC': ['Medium-High', 'Governance/sanctions'],
+      'CRI': ['Medium', 'Policy/logistics'],
+      'PAN': ['Medium', 'Canal/logistics'],
+      'CUB': ['High', 'Sanctions/policy'],
+      'DOM': ['Medium', 'Hurricane/logistics'],
+      'HTI': ['High', 'Security/instability'],
+      'JAM': ['Medium', 'Hurricane/logistics'],
+      'BHS': ['Medium', 'Hurricane/logistics'],
+      'TTO': ['Medium', 'Energy/regulation'],
+      'BRB': ['Medium', 'Hurricane/logistics'],
+      'ATG': ['Medium', 'Hurricane/logistics'],
+      'KNA': ['Medium', 'Hurricane/logistics'],
+      'DMA': ['Medium', 'Hurricane/logistics'],
+      'LCA': ['Medium', 'Hurricane/logistics'],
+      'VCT': ['Medium', 'Hurricane/logistics'],
+      'GRD': ['Medium', 'Hurricane/logistics'],
+      'GUY': ['Medium-High', 'Political/FX (oil)'],
+      'SUR': ['Medium-High', 'Governance/FX'],
+      'VEN': ['High', 'Sanctions/FX'],
+      'COL': ['Medium', 'Security/policy'],
+      'ECU': ['Medium', 'Political/FX'],
+      'PER': ['Medium', 'Political/mining'],
+      'BOL': ['Medium', 'Policy/mining'],
+      'PRY': ['Medium', 'Agriculture/logistics'],
+      'URY': ['Medium', 'Stable/FX exposure'],
+      'ARG': ['High', 'FX/inflation'],
+      'CHL': ['Medium', 'Mining/policy'],
+      'BRA': ['Medium-High', 'FX/tax complexity'],
+      // Europe coverage
+      'PRT': ['Medium', 'Demand/tourism exposure'],
+      'IRL': ['Medium', 'Tax/regulation changes'],
+      'NLD': ['Medium', 'Port/trade regulation'],
+      'LUX': ['Medium', 'Finance/regulation'],
+      'AUT': ['Medium', 'Energy/EU policy'],
+      'CHE': ['Medium', 'FX/export dependence'],
+      'CZE': ['Medium', 'Industry/energy costs'],
+      'SVK': ['Medium', 'Auto/energy exposure'],
+      'SVN': ['Medium', 'Logistics/energy'],
+      'HUN': ['Medium-High', 'Policy/EU rule-of-law'],
+      'ROU': ['Medium-High', 'Policy/currency'],
+      'BGR': ['Medium-High', 'Policy/FX'],
+      'GRC': ['Medium-High', 'Debt/policy risk'],
+      'CYP': ['Medium-High', 'Banking/geopolitics'],
+      'MLT': ['Medium', 'Services/regulation'],
+      'DNK': ['Medium', 'Energy/shipping'],
+      'SWE': ['Medium', 'Energy/FX'],
+      'NOR': ['Medium', 'Energy/FX'],
+      'FIN': ['Medium', 'Energy/Russia exposure'],
+      'ISL': ['Medium', 'FX/tourism'],
+      'EST': ['Medium', 'Geo/cyber exposure'],
+      'LVA': ['Medium', 'Geo/cyber exposure'],
+      'LTU': ['Medium', 'Geo/cyber exposure'],
+      'UKR': ['High', 'War risk'],
+      'BLR': ['High', 'Sanctions/geopolitics'],
+      'MDA': ['Medium-High', 'Energy/geopolitics'],
+      'RUS': ['High', 'Sanctions/geopolitics'],
+      'SRB': ['Medium-High', 'Policy/FX'],
+      'BIH': ['Medium-High', 'Governance/policy'],
+      'HRV': ['Medium', 'Tourism/logistics'],
+      'MKD': ['Medium-High', 'Political/governance'],
+      'MNE': ['Medium', 'Tourism/FX'],
+      'ALB': ['Medium', 'Governance/logistics'],
+      'XKX': ['Medium-High', 'Recognition/geopolitics'],
+      'AND': ['Medium', 'Small/logistics'],
+      'MCO': ['Medium', 'Tourism/finance'],
+      'SMR': ['Medium', 'Small/external dependence'],
+      'VAT': ['Medium', 'Small/external dependence'],
+      'LIE': ['Medium', 'Finance/FX'],
+      // Asia coverage
+      'AFG': ['High', 'Conflict/security'],
+      'ARE': ['Medium', 'Energy/geopolitics'],
+      'ARM': ['Medium', 'Political/security'],
+      'AZE': ['Medium-High', 'Geopolitics/energy'],
+      'BHR': ['Medium', 'Energy/FX'],
+      'BRN': ['Medium', 'Energy/FX'],
+      'BTN': ['Medium', 'Logistics/FX'],
+      'CYN': ['High', 'Recognition/dispute'],
+      'GEO': ['Medium-High', 'Geopolitics'],
+      'HKG': ['Medium-High', 'China policy/regulation'],
+      'IOA': ['Medium', 'Logistics/island'],
+      'IRN': ['High', 'Sanctions/geopolitics'],
+      'IRQ': ['High', 'Political/security'],
+      'ISR': ['Medium-High', 'Security/geopolitics'],
+      'JOR': ['Medium', 'Refugee/resource strain'],
+      'JPN': ['Medium', 'Energy/FX'],
+      'KAS': ['High', 'Territorial dispute'],
+      'KAZ': ['Medium-High', 'Energy/geopolitics'],
+      'KGZ': ['Medium', 'Political/FX'],
+      'KOR': ['Medium', 'Demand/geopolitics'],
+      'KWT': ['Medium', 'Energy/FX'],
+      'LAO': ['Medium', 'Political/logistics'],
+      'LBN': ['High', 'Political/FX'],
+      'LKA': ['Medium-High', 'FX/debt'],
+      'MAC': ['Medium-High', 'China policy'],
+      'MMR': ['High', 'Conflict/sanctions'],
+      'MNG': ['Medium', 'Commodities/FX'],
+      'MYS': ['Medium', 'Policy/logistics'],
+      'NPL': ['Medium-High', 'FX/remittance reliance'],
+      'OMN': ['Medium', 'Energy/logistics'],
+      'PHL': ['Medium-High', 'Typhoon/policy'],
+      'PRK': ['High', 'Sanctions/instability'],
+      'PSX': ['High', 'Conflict/recognition'],
+      'QAT': ['Medium', 'Energy/geopolitics'],
+      'SAU': ['Medium-High', 'Oil/policy'],
+      'SGP': ['Medium', 'Port/trade regulation'],
+      'SYR': ['High', 'Conflict/instability'],
+      'THA': ['Medium-High', 'Political/coup risk'],
+      'TJK': ['Medium-High', 'Debt/energy reliance'],
+      'TKM': ['Medium-High', 'Gas/state control'],
+      'TLS': ['Medium', 'Logistics/island'],
+      'TWN': ['Medium-High', 'Geopolitics'],
+      'UZB': ['Medium', 'Policy/FX'],
+      'YEM': ['High', 'Conflict/instability'],
+      // Oceania coverage
+      'AUS': ['Medium', 'Demand/supply chains'],
+      'NZL': ['Medium', 'Demand/logistics'],
+      'PNG': ['Medium-High', 'Political/logistics'],
+      'FJI': ['Medium', 'Cyclone/logistics'],
+      'SLB': ['Medium', 'Cyclone/logistics'],
+      'VUT': ['Medium', 'Cyclone/logistics'],
+      'NCL': ['Medium', 'Cyclone/logistics'],
+      'WSM': ['Medium', 'Cyclone/logistics'],
+      'TON': ['Medium', 'Cyclone/logistics'],
+      'KIR': ['Medium', 'Climate/logistics'],
+      'PLW': ['Medium', 'Climate/logistics'],
+      'MHL': ['Medium', 'Climate/logistics'],
+      'FSM': ['Medium', 'Climate/logistics'],
+      'NRU': ['Medium', 'Logistics/dependence'],
+      // Antarctica placeholder
+      'ATA': ['Not flagged', 'Research/no retail'],
+    };
+
+    const map = L.map('map', {
+      zoomSnap: 0.5,
+      worldCopyJump: true,
+    }).setView([20, 10], 2);
+
+    // Simple light background using a canvas rectangle via CRS.Simple-like effect is harder; use blank background + country polygons.
+    // Optionally enable tiles by uncommenting below and providing a tile URL.
+    // L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    //   attribution: '&copy; OpenStreetMap contributors'
+    // }).addTo(map);
+
+    function getSeverity(iso) {
+      return riskMap[iso]?.[0] || 'Not flagged';
+    }
+
+    function styleFeature(feature) {
+      const severity = feature.properties.risk_severity || getSeverity(feature.properties.iso_a3);
+      const color = severityColors[severity] || severityColors['Not flagged'];
+      return {
+        color: '#ffffff',
+        weight: 0.5,
+        fillColor: color,
+        fillOpacity: 0.9
+      };
+    }
+
+    function onEachFeature(feature, layer) {
+      const props = feature.properties;
+      const severity = props.risk_severity || getSeverity(props.iso_a3);
+      const note = props.risk_note || riskMap[props.iso_a3]?.[1] || 'No note';
+      layer.bindPopup(`<strong>${props.name}</strong><br>Risk: ${severity}<br>${note}`);
+      layer.on({
+        mouseover: e => {
+          e.target.setStyle({weight: 2, color: '#333'});
+        },
+        mouseout: e => {
+          geojson.resetStyle(e.target);
+        }
+      });
+    }
+
+    let geojson;
+    fetch('data_risk_countries.geojson').then(r => r.json()).then(data => {
+      geojson = L.geoJSON(data, {
+        style: styleFeature,
+        onEachFeature: onEachFeature
+      }).addTo(map);
+      map.fitBounds(geojson.getBounds(), { padding: [20, 20] });
+
+      // Populate country filter
+      const select = document.getElementById('country-select');
+      const filterInput = document.getElementById('country-filter');
+      const allOptions = data.features
+        .map(f => ({ iso: f.properties.iso_a3, name: f.properties.name }))
+        .sort((a, b) => a.name.localeCompare(b.name));
+
+      function renderOptions(filterText) {
+        select.innerHTML = '<option value=\"\">-- All countries --</option>';
+        const term = (filterText || '').toLowerCase();
+        allOptions
+          .filter(opt => !term || opt.name.toLowerCase().includes(term) || opt.iso.toLowerCase().includes(term))
+          .forEach(opt => {
+            const o = document.createElement('option');
+            o.value = opt.iso;
+            o.textContent = `${opt.name} (${opt.iso})`;
+            select.appendChild(o);
+          });
+      }
+
+      renderOptions('');
+      filterInput.addEventListener('input', () => renderOptions(filterInput.value));
+
+      select.addEventListener('change', () => {
+        const iso = select.value;
+        if (!iso) return;
+        let targetLayer = null;
+        geojson.eachLayer(l => {
+          if (l.feature?.properties?.iso_a3 === iso) targetLayer = l;
+        });
+        if (targetLayer) {
+          map.fitBounds(targetLayer.getBounds(), { padding: [20, 20], maxZoom: 5 });
+          targetLayer.openPopup();
+        }
+      });
+
+      // Visit counter (local to this browser)
+      const visitEl = document.getElementById('visit-counter');
+      try {
+        const key = 'eu_sports_risk_visits';
+        const current = Number(localStorage.getItem(key) || '0') + 1;
+        localStorage.setItem(key, String(current));
+        visitEl.textContent = `Views in this browser: ${current}`;
+      } catch (e) {
+        visitEl.textContent = 'Views counter unavailable (storage blocked)';
+      }
+    });
+
+    // Points overlay
+    fetch('data_points.geojson').then(r => r.json()).then(data => {
+      L.geoJSON(data, {
+        pointToLayer: (feature, latlng) => L.circleMarker(latlng, {
+          radius: 6,
+          fillColor: '#d33',
+          color: '#ffffff',
+          weight: 1,
+          fillOpacity: 0.9
+        }).bindPopup(`Point ${feature.properties.id}`)
+      }).addTo(map);
+    });
+
+    // Build legend scale
+    const legendScale = document.getElementById('legend-scale');
+    riskOrder.forEach(level => {
+      const div = document.createElement('div');
+      div.style.display = 'flex';
+      div.style.alignItems = 'center';
+      div.style.gap = '6px';
+      const sw = document.createElement('div');
+      sw.className = 'legend-swatch';
+      sw.style.background = severityColors[level];
+      const label = document.createElement('span');
+      label.textContent = level;
+      div.appendChild(sw);
+      div.appendChild(label);
+      legendScale.appendChild(div);
+    });
+
+    // Build notes in legend
+    const notesEl = document.getElementById('notes');
+    Object.entries(riskMap).forEach(([iso, [severity, note]]) => {
+      const item = document.createElement('div');
+      item.className = 'note-item';
+      const dot = document.createElement('div');
+      dot.className = 'note-dot';
+      dot.style.background = severityColors[severity] || '#999';
+      const text = document.createElement('div');
+      text.innerHTML = `<strong>${iso}</strong>: ${note}`;
+      item.appendChild(dot);
+      item.appendChild(text);
+      notesEl.appendChild(item);
+    });
+  </script>
+</body>
+</html>
